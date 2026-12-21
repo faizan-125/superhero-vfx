@@ -14,6 +14,19 @@
       --muted: #9ca3af;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    <script>
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('keydown', e => {
+    if (
+      e.key === 'F12' ||
+      (e.ctrlKey && e.key.toLowerCase() === 'u') ||
+      (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(e.key.toLowerCase()))
+    ) {
+      e.preventDefault();
+    }
+  });
+</script>
     body {
       background: var(--bg);
       color: var(--text);
