@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Main Character Studio — 8 Superhero VFX</title>
+  <style>
+    :root {
+      --bg: #05070b;
+      --panel: rgba(12, 15, 22, 0.84);
+      --border: rgba(255, 255, 255, 0.12);
+      --accent: #f59e0b;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .workspace {
+      flex: 1;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+    .stage {
+      flex: 1;
+      position: relative;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    video { display: none; }
+    canvas#output {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .status-pill {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      background: rgba(0, 0, 0, 0.62);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      letter-spacing: 0.3px;
+      z-index: 5;
+    }
+    .rec-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: #ef4444;
+      border-radius: 50%;
+      margin-right: 6px;
+      animation: pulse 1s infinite;
+    }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.2; } }
+
+    .sidebar {
+      width: 300px;
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      border-left: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      z-index: 10;
+    }
+    .sidebar h2 {
+      font-size: 15px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: #fff;
+    }
+    .section-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .power-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    button, select {
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    button:hover { background: rgba(255, 255, 255, 0.16); }
+    button.active {
+      background: var(--accent);
+      color: #09090b;
+      border-color: #fde68a;
+      font-weight: 700;
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.45);
+    }
+    button.danger.active {
+      background: #dc2626;
+      color: #fff;
+      border-color: #fca5a5;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+    }
+    input[type="range"] { width: 130px; accent-color: var(--accent); }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    select { width: 100%; }
+  </style>
+</head>
+<body>
+  <div class="workspace">
+    <div class="stage" id="stage">
+      <video id="video" playsinline autoplay muted></video>
+      <canvas id="output"></canvas>
+      <div class="status-pill" id="status">Initializing WebGL + MediaPipe...</div>
+    </div>
+
+    <aside class="sidebar">
+      <h2>Main Character Studio</h2>
+
+      <div>
+        <div class="section-label">Camera Source</div>
+        <select id="cameraSelect"></select>
+      </div>
+
+      <div>
+        <div class="section-label">8 Superhero Effects (Keys 1–8)</div>
+        <div class="power-grid">
+          <button data-power="mask">1. Steel Mask</button>
+          <button data-power="optic">2. Optic Blast</button>
+          <button data-power="portal">3. Portal</button>
+          <button data-power="teleport">4. Teleport</button>
+          <button data-power="slash">5. Claw Slashes</button>
+          <button data-power="bifrost">6. Bifrost Beam</button>
+          <button data-power="snap">7. Ash Snap</button>
+          <button data-power="rings">8. Golden Rings</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">Controls</div>
+        <div class="row" style="margin-bottom:8px;">
+          <label for="gestureToggle">Gesture Activation</label>
+          <input type="checkbox" id="gestureToggle" checked />
+        </div>
+        <div class="row">
+          <label for="intensityRange">Intensity (<span id="intensityVal">1.0</span>x)</label>
+          <input type="range" id="intensityRange" min="0.4" max="2.0" step="0.1" value="1.0" />
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">Background & Capture</div>
+        <div class="actions">
+          <button id="bgBtn">B: Empty Room</button>
+          <button id="resetBtn">R: Clear VFX</button>
+          <button id="shotBtn">Screenshot</button>
+          <button id="recBtn" class="danger">Record Video</button>
+        </div>
+      </div>
+
+      <button id="fsBtn">Toggle Fullscreen</button>
+      <div style="font-size:11px; color:var(--muted); line-height:1.45;">
+        <strong>Gestures:</strong> Open Palm = Portal · Peace Sign = Optic Blast · 3 Fingers = Ash Snap · 1 Finger = Claw Slashes · Fist = Steel Mask.<br/>
+        Press <strong>B</strong> while out of frame to save your empty room for Teleport & Ash Snap.
+      </div>
+    </aside>
+  </div>
+
+  <!-- Local CDN imports — no npm, Node, or Python -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('output');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const statusEl = document.getElementById('status');
+    const cameraSelect = document.getElementById('cameraSelect');
+    const gestureToggle = document.getElementById('gestureToggle');
+    const intensityRange = document.getElementById('intensityRange');
+    const intensityVal = document.getElementById('intensityVal');
+    const recBtn = document.getElementById('recBtn');
+
+    const bgCanvas = document.createElement('canvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    const liveCanvas = document.createElement('canvas');
+    const liveCtx = liveCanvas.getContext('2d', { willReadFrequently: true });
+
+    let activePower = 'none';
+    let intensity = 1.0;
+    let hasBg = false;
+    let handLm = null;
+    let faceLm = null;
+    let time = 0;
+    let shake = 0;
+    let flash = { alpha: 0, color: '#fff' };
+
+    let sparks = [];
+    let ash = [];
+    let vanishAlpha = 0;
+    let gestureHold = 0;
+    let lastGesture = 'none';
+
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let currentStream = null;
+    let mpCamera = null;
+
+    function setPower(p) {
+      activePower = p;
+      vanishAlpha = 0;
+      if (p !== 'portal') sparks = [];
+      if (p === 'snap' || p === 'teleport') initDisintegration();
+
+      document.querySelectorAll('[data-power]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.power === p);
+      });
+      statusEl.textContent = p === 'none'
+        ? 'Ready — use buttons, keys 1–8, or hand gestures'
+        : `Active: ${p.toUpperCase()}`;
+    }
+
+    function captureBg() {
+      if (!canvas.width) return;
+      bgCanvas.width = canvas.width;
+      bgCanvas.height = canvas.height;
+      bgCtx.save();
+      bgCtx.scale(-1, 1);
+      bgCtx.drawImage(video, -canvas.width, 0, canvas.width, canvas.height);
+      bgCtx.restore();
+      hasBg = true;
+      statusEl.textContent = 'Empty room captured! Teleport & Ash Snap are ready.';
+    }
+
+    function initDisintegration() {
+      if (!hasBg) {
+        statusEl.textContent = 'Tip: Step out & press B first for clean empty-room vanish.';
+      }
+      ash = [];
+      const w = canvas.width, h = canvas.height;
+      const frame = liveCtx.getImageData(0, 0, w, h).data;
+      const step = 12;
+      for (let y = 0; y < h; y += step) {
+        for (let x = w * 0.2; x < w * 0.8; x += step) {
+          if (Math.random() > 0.36) continue;
+          const idx = (y * w + Math.floor(x)) * 4;
+          const r = frame[idx], g = frame[idx + 1], b = frame[idx + 2];
+          ash.push({
+            x, y,
+            vx: (activePower === 'snap' ? 2.5 : (Math.random() - 0.5) * 6) + Math.random() * 5,
+            vy: -1.5 - Math.random() * 4.5,
+            size: 2.2 + Math.random() * 5,
+            color: activePower === 'snap' ? `rgb(${r},${g},${b})` : '#38bdf8',
+            life: 1,
+            delay: (x / w) * 0.35 + Math.random() * 0.2
+          });
+        }
+      }
+      flash = { alpha: 0.4, color: activePower === 'snap' ? '#d6d3d1' : '#38bdf8' };
+      shake = 10;
+    }
+
+    function countFingers(lm) {
+      const up = (t, p) => lm[t].y < lm[p].y;
+      return {
+        index: up(8, 6), middle: up(12, 10), ring: up(16, 14), pinky: up(20, 18),
+        count: [up(8, 6), up(12, 10), up(16, 14), up(20, 18)].filter(Boolean).length
+      };
+    }
+
+    // 1. Iron Man / Steel Mask Transformation
+    function drawSteelMask() {
+      if (!faceLm) return;
+      const leftEye = faceLm[33], rightEye = faceLm[263], chin = faceLm[152], forehead = faceLm[10];
+      const cx = (1 - (leftEye.x + rightEye.x) / 2) * canvas.width;
+      const cy = ((forehead.y + chin.y) / 2) * canvas.height;
+      const fw = Math.hypot((rightEye.x - leftEye.x) * canvas.width, (rightEye.y - leftEye.y) * canvas.height) * 2.1;
+      const fh = Math.abs(chin.y - forehead.y) * canvas.height * 1.18;
+      const angle = Math.atan2((rightEye.y - leftEye.y) * canvas.height, -(rightEye.x - leftEye.x) * canvas.width);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+
+      // Green transformation energy aura
+      ctx.globalCompositeOperation = 'lighter';
+      const aura = ctx.createRadialGradient(0, 0, fw * 0.2, 0, 0, fw * 0.9);
+      aura.addColorStop(0, `rgba(16, 185, 129, ${0.42 * intensity})`);
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath(); ctx.ellipse(0, 0, fw * 0.95, fh * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Metallic faceplate shell
+      ctx.globalCompositeOperation = 'source-over';
+      const metal = ctx.createLinearGradient(-fw / 2, -fh / 2, fw / 2, fh / 2);
+      metal.addColorStop(0, '#dc2626');
+      metal.addColorStop(0.32, '#f59e0b');
+      metal.addColorStop(0.55, '#fde68a');
+      metal.addColorStop(0.8, '#b45309');
+      metal.addColorStop(1, '#7f1d1d');
+      ctx.fillStyle = metal;
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -fh * 0.52);
+      ctx.lineTo(fw * 0.44, -fh * 0.28);
+      ctx.lineTo(fw * 0.4, fh * 0.22);
+      ctx.lineTo(fw * 0.16, fh * 0.52);
+      ctx.lineTo(-fw * 0.16, fh * 0.52);
+      ctx.lineTo(-fw * 0.4, fh * 0.22);
+      ctx.lineTo(-fw * 0.44, -fh * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing eye slits
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 18 * intensity;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(-fw * 0.3, -fh * 0.12, fw * 0.22, fh * 0.08);
+      ctx.fillRect(fw * 0.08, -fh * 0.12, fw * 0.22, fh * 0.08);
+      ctx.restore();
+    }
+
+    // 2. Optic Energy Beams
+    function drawOpticBlast() {
+      if (!faceLm) return;
+      shake = Math.max(shake, 4 * intensity);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(220, 20, 40, ${0.14 * intensity})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      [faceLm[33], faceLm[263]].forEach(e => {
+        const x = (1 - e.x) * canvas.width;
+        const y = e.y * canvas.height;
+        const ex = x + (Math.random() - 0.5) * 40;
+        const ey = canvas.height + 60;
+
+        ctx.strokeStyle = `rgba(255, 0, 30, ${0.32 * intensity})`;
+        ctx.lineWidth = 62;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 45, 60, ${0.7 * intensity})`;
+        ctx.lineWidth = 26;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 9;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+
+        const flare = ctx.createLinearGradient(x - 220, y, x + 220, y);
+        flare.addColorStop(0, 'rgba(255,0,0,0)');
+        flare.addColorStop(0.5, 'rgba(255,200,200,0.95)');
+        flare.addColorStop(1, 'rgba(255,0,0,0)');
+        ctx.fillStyle = flare;
+        ctx.fillRect(x - 220, y - 5, 440, 10);
+      });
+      ctx.restore();
+    }
+
+    // 3. Doctor Strange Magical Portal
+    function drawPortal(cx, cy) {
+      const rx = 185, ry = 235;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      const glow = ctx.createRadialGradient(cx, cy, 35, cx, cy, 420);
+      glow.addColorStop(0, `rgba(255, 130, 20, ${0.26 * intensity})`);
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < 16; i++) {
+        const a = time * 4.2 + Math.random() * Math.PI * 2;
+        const px = cx + Math.cos(a) * rx;
+        const py = cy + Math.sin(a) * ry;
+        const spd = 4 + Math.random() * 10;
+        sparks.push({
+          x: px, y: py,
+          vx: -Math.sin(a) * spd + (Math.random() - 0.5) * 3,
+          vy: Math.cos(a) * spd + (Math.random() - 0.5) * 3,
+          life: 1, decay: 0.03 + Math.random() * 0.03, size: 1.8 + Math.random() * 3.2
+        });
+      }
+
+      sparks = sparks.filter(s => s.life > 0);
+      sparks.forEach(s => {
+        ctx.strokeStyle = s.life > 0.5 ? `rgba(255,225,130,${s.life})` : `rgba(255,95,15,${s.life})`;
+        ctx.lineWidth = s.size;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x - s.vx * 2.6, s.y - s.vy * 2.6);
+        ctx.stroke();
+        s.x += s.vx; s.y += s.vy; s.vy += 0.16; s.life -= s.decay;
+      });
+
+      ctx.strokeStyle = `rgba(255, 205, 85, ${0.9 * intensity})`;
+      ctx.lineWidth = 10;
+      ctx.shadowColor = '#ff7b00';
+      ctx.shadowBlur = 32;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, -0.15, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4 & 7. Teleportation / Ash Disintegration
+    function drawDisintegration() {
+      if (hasBg) {
+        vanishAlpha = Math.min(1, vanishAlpha + 0.02);
+        ctx.save();
+        ctx.globalAlpha = vanishAlpha;
+        ctx.drawImage(bgCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+      ash.forEach(p => {
+        if (p.delay > 0) { p.delay -= 0.016; return; }
+        p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.life -= 0.016;
+        if (p.life > 0) {
+          ctx.save();
+          ctx.globalAlpha = p.life * intensity;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, p.size, p.size);
+          ctx.restore();
+        }
+      });
+    }
+
+    // 5. Wolverine-Style Energy Slashes
+    function drawSlashes() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const p = (time * 2.4) % 1;
+      for (let i = 0; i < 3; i++) {
+        const off = (i - 1) * 44;
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(1 - p) * 0.95 * intensity})`;
+        ctx.lineWidth = 12 * (1 - p * 0.45);
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 28;
+        ctx.beginPath();
+        ctx.moveTo(canvas.width * 0.22 + off, canvas.height * 0.14);
+        ctx.lineTo(canvas.width * 0.76 + off, canvas.height * 0.86);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 6. Rainbow Bifrost Beam
+    function drawBifrost() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createLinearGradient(canvas.width * 0.32, 0, canvas.width * 0.68, 0);
+      [0, 55, 120, 185, 245, 305].forEach((h, i, arr) => {
+        g.addColorStop(i / (arr.length - 1), `hsla(${(h + time * 150) % 360}, 100%, 60%, ${0.65 * intensity})`);
+      });
+      ctx.fillStyle = g;
+      ctx.fillRect(canvas.width * 0.32, 0, canvas.width * 0.36, canvas.height);
+      ctx.restore();
+    }
+
+    // 8. Golden Energy Rings
+    function drawGoldenRings() {
+      const cx = canvas.width * 0.5, cy = canvas.height * 0.54;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 5; i++) {
+        const t = time * (1.1 + i * 0.25) + i * 1.1;
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.8 * intensity})`;
+        ctx.lineWidth = 5;
+        ctx.shadowColor = '#f59e0b';
+        ctx.shadowBlur = 22;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + (i - 2) * 34, 190 + i * 26, Math.abs(45 + Math.sin(t) * 48), Math.sin(time + i) * 0.2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function render() {
+      time += 0.016;
+      if (canvas.width !== video.videoWidth && video.videoWidth > 0) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        liveCanvas.width = canvas.width;
+        liveCanvas.height = canvas.height;
+      }
+
+      liveCtx.save();
+      liveCtx.scale(-1, 1);
+      liveCtx.drawImage(video, -canvas.width, 0, canvas.width, canvas.height);
+      liveCtx.restore();
+
+      ctx.save();
+      if (shake > 0) {
+        ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+        shake *= 0.84;
+        if (shake < 0.4) shake = 0;
+      }
+      ctx.clearRect(-30, -30, canvas.width + 60, canvas.height + 60);
+      ctx.drawImage(liveCanvas, 0, 0, canvas.width, canvas.height);
+
+      let tx = canvas.width * 0.5, ty = canvas.height * 0.52;
+      if (handLm) {
+        tx = (1 - handLm[9].x) * canvas.width;
+        ty = handLm[9].y * canvas.height;
+
+        if (gestureToggle.checked) {
+          const f = countFingers(handLm);
+          let g = 'none';
+          if (f.count === 4) g = 'portal';
+          else if (f.index && f.middle && !f.ring && !f.pinky) g = 'optic';
+          else if (f.count === 3) g = 'snap';
+          else if (f.count === 1 && f.index) g = 'slash';
+          else if (f.count === 0) g = 'mask';
+
+          if (g === lastGesture) gestureHold++;
+          else { lastGesture = g; gestureHold = 0; }
+          if (gestureHold === 8 && g !== 'none' && g !== activePower) setPower(g);
+        }
+      }
+
+      if (activePower === 'mask') drawSteelMask();
+      else if (activePower === 'optic') drawOpticBlast();
+      else if (activePower === 'portal') drawPortal(tx, ty);
+      else if (activePower === 'teleport' || activePower === 'snap') drawDisintegration();
+      else if (activePower === 'slash') drawSlashes();
+      else if (activePower === 'bifrost') drawBifrost();
+      else if (activePower === 'rings') drawGoldenRings();
+
+      if (flash.alpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = flash.alpha;
+        ctx.fillStyle = flash.color;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.restore();
+        flash.alpha *= 0.85;
+      }
+      ctx.restore();
+      requestAnimationFrame(render);
+    }
+
+    const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+    hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6 });
+    hands.onResults(r => { handLm = r.multiHandLandmarks?.[0] || null; });
+
+    const faceMesh = new FaceMesh({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}` });
+    faceMesh.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5 });
+    faceMesh.onResults(r => { faceLm = r.multiFaceLandmarks?.[0] || null; });
+
+    async function listCameras() {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter(d => d.kind === 'videoinput');
+      cameraSelect.innerHTML = '';
+      cams.forEach((c, i) => {
+        const opt = document.createElement('option');
+        opt.value = c.deviceId;
+        opt.textContent = c.label || `Camera ${i + 1}`;
+        cameraSelect.appendChild(opt);
+      });
+    }
+
+    async function startCamera(deviceId) {
+      if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+      const constraints = { video: { width: 1280, height: 720, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } };
+      currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+      video.srcObject = currentStream;
+      await video.play();
+      if (!mpCamera) {
+        mpCamera = new Camera(video, {
+          onFrame: async () => {
+            await hands.send({ image: video });
+            await faceMesh.send({ image: video });
+          },
+          width: 1280, height: 720
+        });
+        mpCamera.start();
+        requestAnimationFrame(render);
+      }
+      statusEl.textContent = 'Ready — use buttons, keys 1–8, or hand gestures';
+    }
+
+    // Wire UI
+    document.querySelectorAll('[data-power]').forEach(b => b.addEventListener('click', () => setPower(b.dataset.power)));
+    document.getElementById('bgBtn').addEventListener('click', captureBg);
+    document.getElementById('resetBtn').addEventListener('click', () => setPower('none'));
+    intensityRange.addEventListener('input', e => {
+      intensity = parseFloat(e.target.value);
+      intensityVal.textContent = intensity.toFixed(1);
+    });
+    document.getElementById('fsBtn').addEventListener('click', () => {
+      if (!document.fullscreenElement) document.getElementById('stage').requestFullscreen();
+      else document.exitFullscreen();
+    });
+    document.getElementById('shotBtn').addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.download = `superhero-vfx-${Date.now()}.png`;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+    });
+    recBtn.addEventListener('click', () => {
+      if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+        recordedChunks = [];
+        mediaRecorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm' });
+        mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(recordedChunks, { type: 'video/webm' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `superhero-vfx-${Date.now()}.webm`;
+          a.click();
+        };
+        mediaRecorder.start();
+        recBtn.classList.add('active');
+        recBtn.textContent = 'Stop Recording';
+        statusEl.innerHTML = '<span class="rec-dot"></span>Recording video...';
+      } else {
+        mediaRecorder.stop();
+        recBtn.classList.remove('active');
+        recBtn.textContent = 'Record Video';
+        statusEl.textContent = 'Recording saved!';
+      }
+    });
+    cameraSelect.addEventListener('change', e => startCamera(e.target.value));
+    window.addEventListener('keydown', e => {
+      const map = { '1':'mask','2':'optic','3':'portal','4':'teleport','5':'slash','6':'bifrost','7':'snap','8':'rings' };
+      if (map[e.key]) setPower(map[e.key]);
+      if (e.key.toLowerCase() === 'b') captureBg();
+      if (e.key.toLowerCase() === 'r') setPower('none');
+    });
+
+    (async () => {
+      try {
+        await startCamera();
+        await listCameras();
+      } catch (err) {
+        statusEl.textContent = 'Camera permission denied or unavailable.';
+        console.error(err);
+      }
+    })();
+  </script>
+</body>
+</html>
